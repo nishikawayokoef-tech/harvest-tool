@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>工数・収穫判断アプリ</title>
+
+<style>
+:root{
+  --bg:#f2f3f7;
+  --card:#ffffff;
+  --main:#2563eb;
+  --sub:#9ca3af;
+}
+
+body{
+  margin:0;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  background:var(--bg);
+}
+
+header{
+  position:sticky;
+  top:0;
+  background:var(--card);
+  padding:14px;
+  font-size:18px;
+  font-weight:bold;
+  box-shadow:0 2px 6px rgba(0,0,0,.1);
+}
+
+.container{padding:12px}
+
+.card{
+  background:var(--card);
+  border-radius:14px;
+  padding:14px;
+  margin-bottom:14px;
+  box-shadow:0 4px 10px rgba(0,0,0,.08);
+}
+
+h2{font-size:15px;margin:0 0 10px}
+
+label{
+  font-size:12px;
+  color:#6b7280;
+  margin-top:8px;
+  display:block;
+}
+
+input{
+  width:100%;
+  box-sizing:border-box; /* ← スマホはみ出し防止 */
+  font-size:18px;
+  padding:10px;
+  margin-top:4px;
+  border-radius:10px;
+  border:1px solid #d1d5db;
+}
+
+button{
+  width:100%;
+  padding:10px;
+  margin-top:8px;
+  border:none;
+  border-radius:12px;
+  font-size:15px;
+  background:var(--main);
+  color:#fff;
+}
+
+button.sub{background:var(--sub)}
+
+.btn-row{
+  display:flex;
+  gap:6px;
+}
+.btn-row button{flex:1}
+
+.result{
+  margin-top:10px;
+  padding:10px;
+  border-radius:12px;
+  background:#f9fafb;
+  text-align:center;
+}
+.result .label{font-size:12px;color:#6b7280}
+.result .value{font-size:26px;font-weight:bold}
+</style>
+</head>
+
+<body>
+<header>工数・収穫判断アプリ</header>
+<div class="container">
+
+<!-- ケース数 -->
+<div class="card">
+<h2>ケース数</h2>
+<label>工数（人分／ケース）</label><input id="kousu1" type="number" step="0.1">
+<label>人数（人）</label><input id="people1" type="number">
+<label>時間（分）</label><input id="time1" type="number">
+<div class="result"><div class="label">ケース数</div><div class="value" id="casesResult">-</div></div>
+<button class="sub" onclick="reset(['kousu1','people1','time1'],'casesResult')">リセット</button>
+</div>
+
+<!-- 時間 -->
+<div class="card">
+<h2>時間</h2>
+<label>工数（人分／ケース）</label><input id="kousu2" type="number" step="0.1">
+<label>人数（人）</label><input id="people2" type="number">
+<label>ケース数</label><input id="cases2" type="number">
+<div class="result"><div class="label">必要時間（分）</div><div class="value" id="timeResult">-</div></div>
+<button class="sub" onclick="reset(['kousu2','people2','cases2'],'timeResult')">リセット</button>
+</div>
+
+<!-- 工数 -->
+<div class="card">
+<h2>工数（実績）</h2>
+<label>人数（人）</label><input id="people3" type="number">
+<label>時間（分）</label><input id="time3" type="number">
+<label>ケース数</label><input id="cases3" type="number">
+<div class="result"><div class="label">工数（人分／ケース）</div><div class="value" id="kousuResult">-</div></div>
+<button class="sub" onclick="reset(['people3','time3','cases3'],'kousuResult')">リセット</button>
+</div>
+
+<!-- 収穫上限 -->
+<div class="card">
+<h2>収穫上限</h2>
+<label>今、調製側に残っているケース数</label><input id="P_now" type="number">
+<label>明日に残したいケース数</label><input id="A" type="number">
+<label>これから調製するケース数</label><input id="P_future" type="number">
+<div class="result" id="harvestBox">
+  <div class="label">これから収穫していいケース数</div>
+  <div class="value" id="harvestResult">-</div>
+</div>
+<button class="sub" onclick="reset(['P_now','A','P_future'],'harvestResult')">リセット</button>
+</div>
+
+<!-- 時間差 -->
+<div class="card">
+<h2>時間差</h2>
+<label>開始時間</label>
+<input type="time" id="startTime" step="300">
+<button onclick="setNow()">今</button>
+
+<label>終了時間</label>
+<input type="time" id="endTime" step="1800">
+
+<div class="btn-row">
+<button onclick="setEnd('15:00')">15:00</button>
+<button onclick="setEnd('15:30')">15:30</button>
+<button onclick="setEnd('17:00')">17:00</button>
+<button onclick="setEnd('17:30')">17:30</button>
+</div>
+
+<div class="result">
+  <div class="label">時間差（分）</div>
+  <div class="value" id="timeDiffResult">-</div>
+</div>
+<button class="sub" onclick="reset(['startTime','endTime'],'timeDiffResult')">リセット</button>
+</div>
+
+</div>
+
+<script>
+const r=x=>Math.round(x*10)/10;
+
+/* 自動保存 */
+document.querySelectorAll("input").forEach(i=>{
+  i.addEventListener("input",()=>{
+    localStorage.setItem(i.id,i.value);
+    calc();
+  });
+});
+
+/* 自動復元 */
+window.addEventListener("load",()=>{
+  document.querySelectorAll("input").forEach(i=>{
+    const v=localStorage.getItem(i.id);
+    if(v!==null) i.value=v;
+  });
+  calc();
+});
+
+function calc(){
+ if(kousu1.value&&people1.value&&time1.value)
+  casesResult.textContent=r(people1.value*time1.value/kousu1.value);
+
+ if(kousu2.value&&people2.value&&cases2.value)
+  timeResult.textContent=r(kousu2.value*cases2.value/people2.value);
+
+ if(people3.value&&time3.value&&cases3.value)
+  kousuResult.textContent=r(people3.value*time3.value/cases3.value);
+
+ if(P_now.value&&A.value&&P_future.value){
+  const v=A.value*1+P_future.value*1-P_now.value*1;
+  const trucks=Math.floor(v/30);
+  const rest=v%30;
+  harvestResult.textContent=
+    v+"（"+trucks+"台"+(rest?"+ "+rest:"")+"）";
+  harvestBox.style.background=
+    v<0?"#fee2e2":v<5?"#fef3c7":"#ecfeff";
+ }
+
+ if(startTime.value&&endTime.value){
+  const s=startTime.value.split(":").map(Number);
+  const e=endTime.value.split(":").map(Number);
+  timeDiffResult.textContent=
+    (e[0]*60+e[1])-(s[0]*60+s[1]);
+ }
+}
+
+function reset(ids,resultId){
+ ids.forEach(id=>{
+  document.getElementById(id).value="";
+  localStorage.removeItem(id);
+ });
+ document.getElementById(resultId).textContent="-";
+}
+
+function setNow(){
+ const d=new Date();
+ let m=Math.round(d.getMinutes()/5)*5,h=d.getHours();
+ if(m===60){m=0;h++}
+ startTime.value=
+  String(h).padStart(2,"0")+":"+String(m).padStart(2,"0");
+ localStorage.setItem("startTime",startTime.value);
+ calc();
+}
+function setEnd(t){
+ endTime.value=t;
+ localStorage.setItem("endTime",t);
+ calc();
+}
+</script>
+</body>
+</html>
